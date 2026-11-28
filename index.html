@@ -77,7 +77,10 @@ kbd{font:600 11px var(--body);background:#2c2838;border-radius:4px;padding:1px 5
 
   <div class="controls">
     <select id="source" aria-label="Source des morceaux">
-      <option value="legends" selected>Légendes : les tubes que tout le monde connaît</option>
+      <option value="mix" selected>Mix soirée : classiques, actuels et nanars</option>
+      <option value="legends">Légendes : les classiques</option>
+      <option value="now">Tubes actuels</option>
+      <option value="nanars">Nanars assumés</option>
       <option value="artist">Best of d’un artiste…</option>
       <optgroup label="Classements du moment">
         <option value="pl:3155776842">Top Monde</option>
@@ -100,7 +103,7 @@ kbd{font:600 11px var(--body);background:#2c2838;border-radius:4px;padding:1px 5
     </select>
     <input id="q" placeholder="Ex. Queen, ABBA, Justice…" hidden>
     <select id="count" aria-label="Nombre de morceaux">
-      <option>10</option><option selected>20</option><option>30</option><option>50</option>
+      <option>10</option><option>20</option><option selected>30</option><option>50</option>
     </select>
     <button class="primary" id="load">Charger</button>
     <button id="add" title="Ajoute les morceaux sans vider la tier list">Ajouter</button>
@@ -169,13 +172,48 @@ const LEGENDS = [
   ["Elton John","I'm Still Standing"],["The Police","Every Breath You Take"],["Dire Straits","Sultans of Swing"],["Pink Floyd","Another Brick in the Wall"],
   ["Led Zeppelin","Stairway to Heaven"],["Fleetwood Mac","Dreams"],["Phil Collins","In the Air Tonight"],["Eurythmics","Sweet Dreams"]
 ];
+const NOW = [
+  ["Kendrick Lamar","Not Like Us"],["Kendrick Lamar","luther"],["Kendrick Lamar","HUMBLE."],["Kendrick Lamar","squabble up"],
+  ["SZA","Kill Bill"],["SZA","Saturn"],["Billie Eilish","BIRDS OF A FEATHER"],["Billie Eilish","LUNCH"],
+  ["Sabrina Carpenter","Espresso"],["Sabrina Carpenter","Please Please Please"],["Sabrina Carpenter","Manchild"],
+  ["Chappell Roan","Good Luck, Babe!"],["Chappell Roan","Pink Pony Club"],["Lady Gaga","Die With A Smile"],["ROSÉ","APT."],
+  ["Benson Boone","Beautiful Things"],["Taylor Swift","Cruel Summer"],["Taylor Swift","The Fate of Ophelia"],["Doechii","Anxiety"],
+  ["Tate McRae","Sports car"],["Travis Scott","FE!N"],["Travis Scott","SICKO MODE"],["Tyler, The Creator","See You Again"],
+  ["Drake","God's Plan"],["Doja Cat","Paint The Town Red"],["Miley Cyrus","Flowers"],["Dua Lipa","Houdini"],
+  ["Gracie Abrams","That's So True"],["Alex Warren","Ordinary"],["Shaboozey","A Bar Song (Tipsy)"],["Charli xcx","360"],
+  ["Bad Bunny","DtMF"],["Olivia Rodrigo","vampire"],["Harry Styles","As It Was"],["Glass Animals","Heat Waves"],["Jung Kook","Seven"],
+  ["Tame Impala","The Less I Know The Better"],["Post Malone","Circles"],["The Weeknd","Starboy"],
+  ["Aya Nakamura","Djadja"],["Aya Nakamura","Pookie"],["PNL","Au DD"],["Ninho","Jefe"],["SDM","Bolide allemand"],["Gazo","DIE"],
+  ["Damso","Macarena"],["Orelsan","La quête"],["Theodora","Kongolese sous BBL"],["Zaho de Sagazan","La symphonie des éclairs"],
+  ["Stromae","L'enfer"],["Tiakola","Meuda"],["Angèle","Balance ton quoi"]
+];
+const NANARS = [
+  ["Rebecca Black","Friday"],["Crazy Frog","Axel F"],["Aqua","Barbie Girl"],["Las Ketchup","The Ketchup Song"],["Los Del Rio","Macarena"],
+  ["Vengaboys","Boom, Boom, Boom, Boom!!"],["PSY","Gangnam Style"],["Baha Men","Who Let the Dogs Out"],["Nickelback","Photograph"],
+  ["Lou Bega","Mambo No. 5"],["Ilona Mitrecey","Un monde parfait"],["Patrick Sébastien","Les sardines"],["Collectif Métissé","Laisse tomber tes problèmes"],
+  ["Eiffel 65","Blue"],["Tragédie","Hey Oh"],["Kamini","Marly-Gomont"],["Scatman John","Scatman"],["Mr. President","Coco Jamboo"],
+  ["Ottawan","D.I.S.C.O."],["Lorie","Près de moi"],["Jordy","Dur dur d'être bébé"],["DJ Ötzi","Hey Baby"],["Rednex","Cotton Eye Joe"],
+  ["Jul","On m'appelle l'ovni"],["Lil Pump","Gucci Gang"],["6ix9ine","GUMMO"],["Black Eyed Peas","My Humps"],
+  ["Shaggy","It Wasn't Me"],["Gotan Project","Santa Maria"],["Las Ketchup","Asereje"],["Bratisla Boys","Stach Stach"],["Larusso","Tu m'oublieras"],
+  ["Gilbert Montagné","On va s'aimer"],["Peter et Sloane","Besoin de rien, envie de toi"],["Desireless","Voyage voyage"],["Ricky Martin","Livin' la Vida Loca"]
+];
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
-async function legends(n){
-  const picks = [...LEGENDS].sort(()=>Math.random()-.5).slice(0, n + 6), out = [];
+const norm = x => x.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9 ]/g,"");
+const shuffle = a => [...a].sort(()=>Math.random()-.5);
+async function curated(n){
+  const src = $("source").value; let picks;
+  if(src==="mix"){
+    const c = Math.round(n*.45), w = Math.round(n*.35), b = n - c - w;
+    picks = shuffle([...shuffle(LEGENDS).slice(0,c+3), ...shuffle(NOW).slice(0,w+3), ...shuffle(NANARS).slice(0,b+2)]);
+  } else picks = shuffle(src==="now" ? NOW : src==="nanars" ? NANARS : LEGENDS).slice(0, n + 6);
+  const out = [];
   for(let i=0; i<picks.length && out.length<n; i+=8){
     if(i) await sleep(900); // Deezer limite à 50 requêtes / 5 s
     const res = await Promise.all(picks.slice(i,i+8).map(([a,t]) =>
-      jsonp(`search?q=${encodeURIComponent(`artist:"${a}" track:"${t}"`)}&order=RANKING&limit=1`).then(d=>d.data&&d.data[0]).catch(()=>null)));
+      jsonp(`search?q=${encodeURIComponent(a+" "+t)}&limit=5`).then(d=>{
+        const want = norm(a).split(" ").find(w=>w.length>2 && w!=="the") || norm(a);
+        return (d.data||[]).find(x=>norm(x.artist.name).includes(want)) || null;
+      }).catch(()=>null)));
     res.forEach(t=>{ if(t && t.preview && out.length<n) out.push(t); });
     $("status").textContent = `Chargement… ${out.length}/${n}`;
   }
@@ -184,7 +222,7 @@ async function legends(n){
 async function fetchTracks(){
   const src = $("source").value, n = +$("count").value;
   let d;
-  if(src==="legends") return legends(n);
+  if(["mix","legends","now","nanars"].includes(src)) return curated(n);
   if(src==="artist"){
     const q = $("q").value.trim(); if(!q) throw new Error("tape un nom d’artiste");
     const a = await jsonp(`search/artist?q=${encodeURIComponent(q)}&limit=1`);
