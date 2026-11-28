@@ -45,6 +45,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .card .meta{position:absolute;inset:auto 0 0 0;padding:14px 4px 4px;background:linear-gradient(transparent,#000d);font-size:10px;line-height:1.15;pointer-events:none}
 .card .meta b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .meta i{font-style:normal;color:#ccc;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .yr{position:absolute;top:4px;left:4px;font:700 9px var(--body);background:#000b;color:#fff;border-radius:4px;padding:1px 4px;pointer-events:none}
 .card .prog{position:absolute;left:0;top:0;height:3px;background:var(--accent);width:0}
 .card.playing{box-shadow:0 0 0 3px var(--accent)}
 .card.playing::after{content:"❚❚";position:absolute;top:6px;right:6px;font-size:10px;background:var(--accent);color:#1a0b12;border-radius:4px;padding:1px 4px}
@@ -77,7 +78,8 @@ kbd{font:600 11px var(--body);background:#2c2838;border-radius:4px;padding:1px 5
 
   <div class="controls">
     <select id="source" aria-label="Source des morceaux">
-      <option value="mix" selected>Mix soirée : classiques, actuels et nanars</option>
+      <option value="epoques" selected>Toutes époques : du Moyen Âge à aujourd’hui</option>
+      <option value="mix">Mix soirée : classiques, actuels et nanars</option>
       <option value="legends">Légendes : les classiques</option>
       <option value="now">Tubes actuels</option>
       <option value="nanars">Nanars assumés</option>
@@ -103,7 +105,7 @@ kbd{font:600 11px var(--body);background:#2c2838;border-radius:4px;padding:1px 5
     </select>
     <input id="q" placeholder="Ex. Queen, ABBA, Justice…" hidden>
     <select id="count" aria-label="Nombre de morceaux">
-      <option>10</option><option>20</option><option selected>30</option><option>50</option>
+      <option>10</option><option>20</option><option>30</option><option selected>50</option><option>80</option>
     </select>
     <button class="primary" id="load">Charger</button>
     <button id="add" title="Ajoute les morceaux sans vider la tier list">Ajouter</button>
@@ -131,7 +133,7 @@ kbd{font:600 11px var(--body);background:#2c2838;border-radius:4px;padding:1px 5
 
 <script>
 const TIERS = [["S","--s"],["A","--a"],["B","--b"],["C","--c"],["D","--d"],["F","--f"]];
-const KEY = "tierlist-sonore-v3";
+const KEY = "tierlist-sonore-v4";
 let state = load() || {labels:TIERS.map(t=>t[0]), zones:Object.fromEntries([...TIERS.map((_,i)=>["t"+i,[]]),["pool",[]]]), tracks:{}};
 const audio = new Audio(); audio.preload = "none";
 let current = null, chain = false;
@@ -172,6 +174,7 @@ const LEGENDS = [
   ["Elton John","I'm Still Standing"],["The Police","Every Breath You Take"],["Dire Straits","Sultans of Swing"],["Pink Floyd","Another Brick in the Wall"],
   ["Led Zeppelin","Stairway to Heaven"],["Fleetwood Mac","Dreams"],["Phil Collins","In the Air Tonight"],["Eurythmics","Sweet Dreams"]
 ];
+const EPOQUES = [["Hildegard von Bingen", "O virtus sapientiae", 1150], ["Anonymous", "Greensleeves", 1580], ["Thomas Tallis", "Spem in alium", 1570], ["Gregorio Allegri", "Miserere", 1638], ["Guillaume de Machaut", "Messe de Nostre Dame", 1365], ["Josquin des Prez", "Ave Maria", 1485], ["Clément Janequin", "La guerre", 1528], ["Tielman Susato", "Danserye", 1551], ["Pachelbel", "Canon in D", 1680], ["Vivaldi", "Spring", 1725], ["Vivaldi", "Winter", 1725], ["Bach", "Toccata and Fugue in D minor", 1708], ["Bach", "Air on the G String", 1730], ["Handel", "Hallelujah", 1741], ["Handel", "Sarabande", 1733], ["Purcell", "Dido's Lament", 1689], ["Albinoni", "Adagio in G minor", 1958], ["Lully", "Marche pour la cérémonie des Turcs", 1670], ["Charpentier", "Te Deum Prélude", 1690], ["Mozart", "Eine kleine Nachtmusik", 1787], ["Mozart", "Rondo alla Turca", 1783], ["Mozart", "Lacrimosa", 1791], ["Mozart", "Queen of the Night", 1791], ["Beethoven", "Symphony No. 5", 1808], ["Beethoven", "Für Elise", 1810], ["Beethoven", "Moonlight Sonata", 1801], ["Beethoven", "Ode to Joy", 1824], ["Schubert", "Ave Maria", 1825], ["Rossini", "William Tell Overture", 1829], ["Chopin", "Nocturne Op. 9 No. 2", 1832], ["Strauss", "The Blue Danube", 1866], ["Offenbach", "Can-Can", 1858], ["Verdi", "La donna è mobile", 1851], ["Bizet", "Habanera", 1875], ["Wagner", "Ride of the Valkyries", 1870], ["Tchaikovsky", "Swan Lake", 1876], ["Tchaikovsky", "Dance of the Sugar Plum Fairy", 1892], ["Grieg", "In the Hall of the Mountain King", 1876], ["Dvořák", "New World Symphony", 1893], ["Saint-Saëns", "Danse macabre", 1874], ["Mendelssohn", "Wedding March", 1842], ["Debussy", "Clair de lune", 1905], ["Satie", "Gymnopédie No. 1", 1888], ["Ravel", "Boléro", 1928], ["Holst", "Mars, the Bringer of War", 1916], ["Orff", "O Fortuna", 1937], ["Gershwin", "Rhapsody in Blue", 1924], ["Scott Joplin", "The Entertainer", 1902], ["Glenn Miller", "In the Mood", 1939], ["Billie Holiday", "Strange Fruit", 1939], ["Édith Piaf", "La vie en rose", 1947], ["Charles Trenet", "La mer", 1946], ["Django Reinhardt", "Minor Swing", 1937], ["Elvis Presley", "Jailhouse Rock", 1957], ["Chuck Berry", "Johnny B. Goode", 1958], ["Frank Sinatra", "Fly Me to the Moon", 1964], ["Ray Charles", "Hit the Road Jack", 1961], ["Little Richard", "Tutti Frutti", 1955], ["Bill Haley", "Rock Around the Clock", 1954], ["Dean Martin", "That's Amore", 1953], ["Dave Brubeck", "Take Five", 1959], ["Miles Davis", "So What", 1959], ["Ritchie Valens", "La Bamba", 1958], ["The Rolling Stones", "Satisfaction", 1965], ["The Beatles", "Yesterday", 1965], ["Aretha Franklin", "Respect", 1967], ["Louis Armstrong", "What a Wonderful World", 1967], ["The Beach Boys", "Good Vibrations", 1966], ["Simon & Garfunkel", "The Sound of Silence", 1965], ["The Doors", "Light My Fire", 1967], ["Jimi Hendrix", "Purple Haze", 1967], ["The Animals", "House of the Rising Sun", 1964], ["Marvin Gaye", "Ain't No Mountain High Enough", 1967], ["Nina Simone", "Feeling Good", 1965], ["Serge Gainsbourg", "Je t'aime... moi non plus", 1969], ["Françoise Hardy", "Tous les garçons et les filles", 1962], ["Jacques Brel", "Ne me quitte pas", 1959], ["The Kinks", "You Really Got Me", 1964], ["Otis Redding", "Sittin' On the Dock of the Bay", 1968], ["Johnny Hallyday", "Retiens la nuit", 1961], ["Nancy Sinatra", "These Boots Are Made for Walkin'", 1966], ["Fleetwood Mac", "Go Your Own Way", 1977], ["Fleetwood Mac", "The Chain", 1977], ["Led Zeppelin", "Whole Lotta Love", 1969], ["Black Sabbath", "Paranoid", 1970], ["Deep Purple", "Smoke on the Water", 1972], ["Stevie Wonder", "Superstition", 1972], ["Lynyrd Skynyrd", "Sweet Home Alabama", 1974], ["ABBA", "Take a Chance on Me", 1977], ["Donna Summer", "I Feel Love", 1977], ["Chic", "Le Freak", 1978], ["Michel Sardou", "Les lacs du Connemara", 1981], ["Claude François", "Alexandrie Alexandra", 1978], ["Joe Dassin", "L'été indien", 1975], ["Supertramp", "The Logical Song", 1979], ["The Clash", "London Calling", 1979], ["Kraftwerk", "The Model", 1978], ["Bob Marley", "No Woman, No Cry", 1974], ["Queen", "Somebody to Love", 1976], ["Elton John", "Rocket Man", 1972], ["Blondie", "Heart of Glass", 1979], ["Jean-Michel Jarre", "Oxygène Pt. 4", 1976], ["Dire Straits", "Money for Nothing", 1985], ["Dire Straits", "Brothers in Arms", 1985], ["Michael Jackson", "Don't Stop 'Til You Get Enough", 1979], ["Queen", "Under Pressure", 1981], ["Tears for Fears", "Everybody Wants to Rule the World", 1985], ["Depeche Mode", "Enjoy the Silence", 1990], ["The Cure", "Just Like Heaven", 1987], ["New Order", "Blue Monday", 1983], ["Duran Duran", "Hungry Like the Wolf", 1982], ["Soft Cell", "Tainted Love", 1981], ["Talking Heads", "Once in a Lifetime", 1980], ["U2", "With or Without You", 1987], ["Van Halen", "Jump", 1984], ["Metallica", "Master of Puppets", 1986], ["Daniel Balavoine", "L'Aziza", 1985], ["Étienne Daho", "Week-end à Rome", 1984], ["Jean-Jacques Goldman", "Encore un matin", 1984], ["Téléphone", "Un autre monde", 1984], ["Wham!", "Last Christmas", 1984], ["Pet Shop Boys", "West End Girls", 1985], ["Bronski Beat", "Smalltown Boy", 1984], ["Radiohead", "Creep", 1992], ["R.E.M.", "Losing My Religion", 1991], ["Blur", "Song 2", 1997], ["Spice Girls", "Wannabe", 1996], ["Backstreet Boys", "I Want It That Way", 1999], ["2Pac", "California Love", 1995], ["Dr. Dre", "Still D.R.E.", 1999], ["The Notorious B.I.G.", "Juicy", 1994], ["Lauryn Hill", "Doo Wop (That Thing)", 1998], ["TLC", "No Scrubs", 1999], ["Cher", "Believe", 1998], ["Alanis Morissette", "Ironic", 1995], ["The Cranberries", "Zombie", 1994], ["Massive Attack", "Teardrop", 1998], ["The Prodigy", "Firestarter", 1996], ["Haddaway", "What Is Love", 1993], ["IAM", "Je danse le Mia", 1993], ["MC Solaar", "Caroline", 1991], ["Mylène Farmer", "Désenchantée", 1991], ["Alliance Ethnik", "Simple et funky", 1995], ["Fugees", "Killing Me Softly", 1996], ["Céline Dion", "Pour que tu m'aimes encore", 1995], ["OutKast", "Hey Ya!", 2003], ["Gnarls Barkley", "Crazy", 2006], ["Kanye West", "Stronger", 2007], ["50 Cent", "In Da Club", 2003], ["Arctic Monkeys", "I Bet You Look Good on the Dancefloor", 2005], ["Muse", "Supermassive Black Hole", 2006], ["Franz Ferdinand", "Take Me Out", 2004], ["Nelly Furtado", "Promiscuous", 2006], ["Usher", "Yeah!", 2004], ["MGMT", "Kids", 2008], ["Kylie Minogue", "Can't Get You Out of My Head", 2001], ["Alicia Keys", "Fallin'", 2001], ["Sean Paul", "Get Busy", 2003], ["Diam's", "La boulette", 2006], ["Sinik", "Je réalise", 2006], ["Sexion d'Assaut", "Désolé", 2010], ["M.I.A.", "Paper Planes", 2007], ["Justin Timberlake", "SexyBack", 2006], ["Kendrick Lamar", "Alright", 2015], ["Frank Ocean", "Thinkin Bout You", 2012], ["Lorde", "Royals", 2013], ["Childish Gambino", "Redbone", 2016], ["Major Lazer", "Lean On", 2015], ["PNL", "Onizuka", 2016], ["Nekfeu", "On verra", 2015], ["Christine and the Queens", "Christine", 2014], ["Calvin Harris", "Summer", 2014], ["Kygo", "Firestone", 2014], ["Macklemore", "Thrift Shop", 2012], ["Lana Del Rey", "Video Games", 2011], ["Billie Eilish", "bad guy", 2019], ["Lil Nas X", "Old Town Road", 2019], ["Rosalía", "MALAMENTE", 2018], ["Booba", "DKR", 2016], ["Kendrick Lamar", "tv off", 2024], ["Doja Cat", "Kiss Me More", 2021], ["Måneskin", "Beggin'", 2021], ["Glass Animals", "Heat Waves", 2020], ["Raye", "Escapism.", 2022], ["Bad Bunny", "Tití Me Preguntó", 2022], ["Sabrina Carpenter", "Taste", 2024], ["Chappell Roan", "HOT TO GO!", 2024], ["Djo", "End of Beginning", 2024], ["Hozier", "Too Sweet", 2024], ["Teddy Swims", "Lose Control", 2024], ["Pierre de Maere", "Un jour je marierai un ange", 2022]];
 const NOW = [
   ["Kendrick Lamar","Not Like Us"],["Kendrick Lamar","luther"],["Kendrick Lamar","HUMBLE."],["Kendrick Lamar","squabble up"],
   ["SZA","Kill Bill"],["SZA","Saturn"],["Billie Eilish","BIRDS OF A FEATHER"],["Billie Eilish","LUNCH"],
@@ -199,20 +202,33 @@ const NANARS = [
 ];
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 const norm = x => x.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9 ]/g,"");
+const BAD = /remix|edit|trap|techno|lofi|lo-fi|8d|slowed|karaoke|electronic|musicoth|relax|sleep|lullab|meditation|study/i;
 const shuffle = a => [...a].sort(()=>Math.random()-.5);
 async function curated(n){
   const src = $("source").value; let picks;
   if(src==="mix"){
     const c = Math.round(n*.45), w = Math.round(n*.35), b = n - c - w;
     picks = shuffle([...shuffle(LEGENDS).slice(0,c+3), ...shuffle(NOW).slice(0,w+3), ...shuffle(NANARS).slice(0,b+2)]);
+  } else if(src==="epoques"){
+    picks = shuffle(EPOQUES).slice(0, n + 8);
   } else picks = shuffle(src==="now" ? NOW : src==="nanars" ? NANARS : LEGENDS).slice(0, n + 6);
   const out = [];
   for(let i=0; i<picks.length && out.length<n; i+=8){
     if(i) await sleep(900); // Deezer limite à 50 requêtes / 5 s
-    const res = await Promise.all(picks.slice(i,i+8).map(([a,t]) =>
-      jsonp(`search?q=${encodeURIComponent(a+" "+t)}&limit=5`).then(d=>{
-        const want = norm(a).split(" ").find(w=>w.length>2 && w!=="the") || norm(a);
-        return (d.data||[]).find(x=>norm(x.artist.name).includes(want)) || null;
+    const res = await Promise.all(picks.slice(i,i+8).map(([a,t,y]) =>
+      jsonp(`search?q=${encodeURIComponent(a+" "+t)}&limit=10`).then(d=>{
+        const words = norm(a).split(" ").filter(w=>w.length>2 && w!=="the"), tk = norm(t).slice(0,6);
+        let best = null, bs = 1;
+        for(const x of d.data||[]){
+          const an = norm(x.artist.name), tn = norm(x.title); let sc = 0;
+          if(words.some(w=>an.includes(w))) sc += 3;
+          if(words.some(w=>tn.includes(w))) sc += 2;
+          if(tn.includes(tk)) sc += 2;
+          if(BAD.test(x.title+" "+x.artist.name)) sc -= 5;
+          if(sc > bs && x.preview){ best = x; bs = sc; }
+        }
+        if(best && y){ best.year = y; best.title_short = t; }
+        return best;
       }).catch(()=>null)));
     res.forEach(t=>{ if(t && t.preview && out.length<n) out.push(t); });
     $("status").textContent = `Chargement… ${out.length}/${n}`;
@@ -222,7 +238,7 @@ async function curated(n){
 async function fetchTracks(){
   const src = $("source").value, n = +$("count").value;
   let d;
-  if(["mix","legends","now","nanars"].includes(src)) return curated(n);
+  if(["epoques","mix","legends","now","nanars"].includes(src)) return curated(n);
   if(src==="artist"){
     const q = $("q").value.trim(); if(!q) throw new Error("tape un nom d’artiste");
     const a = await jsonp(`search/artist?q=${encodeURIComponent(q)}&limit=1`);
@@ -246,7 +262,7 @@ async function fill(replace){
     const known = new Set(Object.keys(state.tracks));
     for(const t of list){
       if(known.has(String(t.id))) continue;
-      state.tracks[t.id] = {title:t.title_short||t.title, artist:t.artist.name, cover:t.album.cover_medium, preview:t.preview};
+      state.tracks[t.id] = {title:t.title_short||t.title, artist:t.artist.name, cover:t.album.cover_medium, preview:t.preview, year:t.year||null};
       state.zones.pool.push(String(t.id));
     }
     $("status").textContent = `${list.length} morceaux chargés`;
@@ -281,7 +297,7 @@ function card(id){
   const t = state.tracks[id], el = document.createElement("div");
   el.className = "card"+(id===current?" playing":""); el.dataset.id = id; el.tabIndex = 0;
   el.title = `${t.title} — ${t.artist}`;
-  el.innerHTML = `<img src="${t.cover}" alt=""><div class="prog"></div><div class="meta"><b></b><i></i></div>`;
+  el.innerHTML = `<img src="${t.cover}" alt=""><div class="prog"></div>${t.year?`<span class="yr">${t.year}</span>`:""}<div class="meta"><b></b><i></i></div>`;
   el.querySelector("b").textContent = t.title; el.querySelector("i").textContent = t.artist;
   el.addEventListener("pointerdown", startDrag);
   el.addEventListener("keydown", e=>{ if(e.key==="Enter"){ toggle(id); } });
