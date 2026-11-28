@@ -50,6 +50,9 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .card.playing::after{content:"❚❚";position:absolute;top:6px;right:6px;font-size:10px;background:var(--accent);color:#1a0b12;border-radius:4px;padding:1px 4px}
 .card.ghost{position:fixed;z-index:50;pointer-events:none;opacity:.9;transform:rotate(-4deg) scale(1.08);box-shadow:0 10px 30px #000a}
 .card.placeholder{opacity:.25}
+.slot{width:4px;height:80px;border-radius:2px;background:var(--accent);flex:none}
+@media (max-width:520px){.slot{height:64px}}
+body.dragging{overflow:hidden}
 .now{position:sticky;bottom:12px;display:flex;align-items:center;gap:12px;background:#262233ee;backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;padding:10px 14px;flex-wrap:wrap}
 .now img{width:44px;height:44px;border-radius:6px}
 .now .t{min-width:0;flex:1 1 160px}
@@ -74,6 +77,8 @@ kbd{font:600 11px var(--body);background:#2c2838;border-radius:4px;padding:1px 5
 
   <div class="controls">
     <select id="source" aria-label="Source des morceaux">
+      <option value="legends" selected>Légendes : les tubes que tout le monde connaît</option>
+      <option value="artist">Best of d’un artiste…</option>
       <optgroup label="Classements du moment">
         <option value="pl:3155776842">Top Monde</option>
         <option value="pl:1109890291">Top France</option>
@@ -91,9 +96,9 @@ kbd{font:600 11px var(--body);background:#2c2838;border-radius:4px;padding:1px 5
         <option value="ch:169">Soul &amp; Funk</option>
         <option value="ch:173">Films / Jeux vidéo</option>
       </optgroup>
-      <option value="search">Recherche (artiste, titre…)</option>
+      <option value="search">Recherche libre (titre…)</option>
     </select>
-    <input id="q" placeholder="Ex. Daft Punk, Queen, années 80…" hidden>
+    <input id="q" placeholder="Ex. Queen, ABBA, Justice…" hidden>
     <select id="count" aria-label="Nombre de morceaux">
       <option>10</option><option selected>20</option><option>30</option><option>50</option>
     </select>
@@ -123,7 +128,7 @@ kbd{font:600 11px var(--body);background:#2c2838;border-radius:4px;padding:1px 5
 
 <script>
 const TIERS = [["S","--s"],["A","--a"],["B","--b"],["C","--c"],["D","--d"],["F","--f"]];
-const KEY = "tierlist-sonore-v1";
+const KEY = "tierlist-sonore-v2";
 let state = load() || {labels:TIERS.map(t=>t[0]), zones:Object.fromEntries([...TIERS.map((_,i)=>["t"+i,[]]),["pool",[]]]), tracks:{}};
 const audio = new Audio(); audio.preload = "none";
 let current = null, chain = false;
@@ -144,10 +149,49 @@ function jsonp(path){
   });
 }
 
+const LEGENDS = [
+  ["Queen","Bohemian Rhapsody"],["Queen","Don't Stop Me Now"],["Queen","Another One Bites the Dust"],["Queen","We Will Rock You"],
+  ["ABBA","Dancing Queen"],["ABBA","Gimme! Gimme! Gimme!"],["ABBA","Mamma Mia"],["ABBA","Waterloo"],
+  ["Michael Jackson","Billie Jean"],["Michael Jackson","Thriller"],["Michael Jackson","Beat It"],["Michael Jackson","Smooth Criminal"],
+  ["Justice","D.A.N.C.E."],["Justice","Genesis"],["Daft Punk","One More Time"],["Daft Punk","Get Lucky"],["Daft Punk","Around the World"],
+  ["The Beatles","Hey Jude"],["The Beatles","Here Comes the Sun"],["Nirvana","Smells Like Teen Spirit"],["Toto","Africa"],["a-ha","Take On Me"],
+  ["Eagles","Hotel California"],["Bee Gees","Stayin' Alive"],["Gloria Gaynor","I Will Survive"],["Whitney Houston","I Wanna Dance with Somebody"],
+  ["Madonna","Like a Prayer"],["Prince","Purple Rain"],["David Bowie","Heroes"],["Survivor","Eye of the Tiger"],["Bon Jovi","Livin' on a Prayer"],
+  ["Europe","The Final Countdown"],["AC/DC","Highway to Hell"],["Guns N' Roses","Sweet Child O' Mine"],["Oasis","Wonderwall"],["Eminem","Lose Yourself"],
+  ["Rihanna","Umbrella"],["Beyoncé","Crazy in Love"],["Britney Spears","Toxic"],["Avicii","Wake Me Up"],["Stromae","Alors on danse"],
+  ["Pharrell Williams","Happy"],["Mark Ronson","Uptown Funk"],["The Weeknd","Blinding Lights"],["Adele","Rolling in the Deep"],["Coldplay","Viva la Vida"],
+  ["Linkin Park","In the End"],["Gorillaz","Feel Good Inc."],["Earth, Wind & Fire","September"],["Cyndi Lauper","Girls Just Want to Have Fun"],
+  ["Rick Astley","Never Gonna Give You Up"],["Journey","Don't Stop Believin'"],["Kate Bush","Running Up That Hill"],["Ed Sheeran","Shape of You"],
+  ["Gotye","Somebody That I Used to Know"],["Shakira","Hips Don't Lie"],["Village People","Y.M.C.A."],["Boney M.","Rasputin"],["Modjo","Lady"],
+  ["Stardust","Music Sounds Better with You"],["David Guetta","Titanium"],["The Killers","Mr. Brightside"],["The White Stripes","Seven Nation Army"],
+  ["Red Hot Chili Peppers","Californication"],["Lady Gaga","Bad Romance"],["Amy Winehouse","Rehab"],["Bob Marley","Could You Be Loved"],
+  ["Tina Turner","The Best"],["Céline Dion","My Heart Will Go On"],["Gala","Freed from Desire"],["Indochine","L'aventurier"],["Dua Lipa","Levitating"],
+  ["Elton John","I'm Still Standing"],["The Police","Every Breath You Take"],["Dire Straits","Sultans of Swing"],["Pink Floyd","Another Brick in the Wall"],
+  ["Led Zeppelin","Stairway to Heaven"],["Fleetwood Mac","Dreams"],["Phil Collins","In the Air Tonight"],["Eurythmics","Sweet Dreams"]
+];
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+async function legends(n){
+  const picks = [...LEGENDS].sort(()=>Math.random()-.5).slice(0, n + 6), out = [];
+  for(let i=0; i<picks.length && out.length<n; i+=8){
+    if(i) await sleep(900); // Deezer limite à 50 requêtes / 5 s
+    const res = await Promise.all(picks.slice(i,i+8).map(([a,t]) =>
+      jsonp(`search?q=${encodeURIComponent(`artist:"${a}" track:"${t}"`)}&order=RANKING&limit=1`).then(d=>d.data&&d.data[0]).catch(()=>null)));
+    res.forEach(t=>{ if(t && t.preview && out.length<n) out.push(t); });
+    $("status").textContent = `Chargement… ${out.length}/${n}`;
+  }
+  return out;
+}
 async function fetchTracks(){
   const src = $("source").value, n = +$("count").value;
   let d;
-  if(src.startsWith("pl:")) d = (await jsonp(`playlist/${src.slice(3)}/tracks?limit=${n}`));
+  if(src==="legends") return legends(n);
+  if(src==="artist"){
+    const q = $("q").value.trim(); if(!q) throw new Error("tape un nom d’artiste");
+    const a = await jsonp(`search/artist?q=${encodeURIComponent(q)}&limit=1`);
+    if(!a.data || !a.data[0]) throw new Error("artiste introuvable");
+    d = await jsonp(`artist/${a.data[0].id}/top?limit=${n}`);
+  }
+  else if(src.startsWith("pl:")) d = (await jsonp(`playlist/${src.slice(3)}/tracks?limit=${n}`));
   else if(src.startsWith("ch:")) d = await jsonp(`chart/${src.slice(3)}/tracks?limit=${n}`);
   else {
     const q = $("q").value.trim(); if(!q) throw new Error("tape une recherche");
@@ -259,50 +303,66 @@ function skip(){
 }
 
 /* ---------- glisser-déposer (souris + tactile) ---------- */
+/* La carte tenue ne bouge jamais dans le DOM (sinon iOS perd le « relâché »).
+   On déplace un fantôme et un repère d'insertion, puis on met à jour l'état au lâcher. */
 let drag = null;
+const slot = document.createElement("div"); slot.className = "slot";
 function startDrag(e){
-  if(e.button>0) return;
+  if(e.button>0 || drag) return;
   const el = e.currentTarget;
-  drag = {el, id:el.dataset.id, x:e.clientX, y:e.clientY, moved:false, ghost:null};
-  try{ el.setPointerCapture(e.pointerId); }catch(err){}
-  el.onpointermove = moveDrag; el.onpointerup = endDrag; el.onpointercancel = endDrag;
+  drag = {el, id:el.dataset.id, x:e.clientX, y:e.clientY, moved:false, ghost:null, zone:null, before:null};
 }
 function moveDrag(e){
   if(!drag) return;
   if(!drag.moved){
-    if(Math.hypot(e.clientX-drag.x, e.clientY-drag.y) < 6) return;
+    if(Math.hypot(e.clientX-drag.x, e.clientY-drag.y) < 8) return;
     drag.moved = true;
     const r = drag.el.getBoundingClientRect();
     drag.dx = drag.x - r.left; drag.dy = drag.y - r.top;
-    drag.ghost = drag.el.cloneNode(true); drag.ghost.classList.add("ghost");
+    drag.ghost = drag.el.cloneNode(true); drag.ghost.classList.add("ghost"); drag.ghost.classList.remove("playing");
     drag.ghost.style.width = r.width+"px"; drag.ghost.style.height = r.height+"px";
     document.body.appendChild(drag.ghost); drag.el.classList.add("placeholder");
   }
+  e.preventDefault();
   drag.ghost.style.left = (e.clientX-drag.dx)+"px"; drag.ghost.style.top = (e.clientY-drag.dy)+"px";
   const under = document.elementFromPoint(e.clientX, e.clientY);
   const zone = under && under.closest(".zone");
   document.querySelectorAll(".zone.over").forEach(z=>z!==zone&&z.classList.remove("over"));
-  if(!zone) return;
+  drag.zone = zone;
+  if(!zone){ slot.remove(); return; }
   zone.classList.add("over");
-  const before = [...zone.querySelectorAll(".card:not(.placeholder)")].find(c=>{
+  const before = [...zone.querySelectorAll(".card")].find(c=>{
     const r = c.getBoundingClientRect();
-    return e.clientY < r.top + r.height && (e.clientY < r.top || e.clientX < r.left + r.width/2);
-  });
-  if(before) zone.insertBefore(drag.el, before); else zone.appendChild(drag.el);
+    return e.clientY < r.top || (e.clientY < r.bottom && e.clientX < r.left + r.width/2);
+  }) || null;
+  drag.before = before;
+  zone.insertBefore(slot, before);
+  // défilement automatique près des bords de l'écran
+  const edge = 70;
+  if(e.clientY < edge) scrollBy(0, -12); else if(e.clientY > innerHeight - edge) scrollBy(0, 12);
 }
-function endDrag(){
+function endDrag(e){
   if(!drag) return;
-  const {el, moved, id, ghost} = drag; drag = null;
-  el.onpointermove = el.onpointerup = el.onpointercancel = null;
-  if(!moved){ toggle(id); return; }
-  ghost.remove(); el.classList.remove("placeholder");
+  const d = drag; drag = null;
+  document.querySelectorAll(".card.ghost").forEach(g=>g.remove());
+  slot.remove();
   document.querySelectorAll(".zone.over").forEach(z=>z.classList.remove("over"));
-  document.querySelectorAll(".zone").forEach(z=>{ state.zones[z.dataset.zone] = [...z.querySelectorAll(".card")].map(c=>c.dataset.id); });
+  d.el.classList.remove("placeholder");
+  if(!d.moved){ if(e.type==="pointerup") toggle(d.id); return; }
+  if(e.type==="pointercancel" || !d.zone) return;
+  for(const z in state.zones) state.zones[z] = state.zones[z].filter(x=>x!==d.id);
+  const list = state.zones[d.zone.dataset.zone];
+  const bi = d.before ? list.indexOf(d.before.dataset.id) : -1;
+  if(bi>-1) list.splice(bi, 0, d.id); else list.push(d.id);
   save(); render();
 }
+window.addEventListener("pointermove", moveDrag, {passive:false});
+window.addEventListener("pointerup", endDrag);
+window.addEventListener("pointercancel", endDrag);
+window.addEventListener("blur", ()=>endDrag({type:"pointercancel"}));
 
 /* ---------- commandes ---------- */
-$("source").onchange = ()=>{ $("q").hidden = $("source").value!=="search"; if(!$("q").hidden) $("q").focus(); };
+$("source").onchange = ()=>{ const v=$("source").value; $("q").hidden = v!=="search" && v!=="artist"; $("q").placeholder = v==="artist" ? "Ex. Queen, ABBA, Justice…" : "Ex. Bohemian Rhapsody"; if(!$("q").hidden) $("q").focus(); };
 $("q").onkeydown = e=>{ e.stopPropagation(); if(e.key==="Enter") fill(true); };
 $("load").onclick = ()=>fill(true);
 $("add").onclick = ()=>fill(false);
