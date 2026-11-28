@@ -28,8 +28,24 @@ a{color:var(--accent)}
 button{font:inherit;color:var(--fg);background:#1f3127;border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;font-weight:600}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
+.season{display:flex;flex-direction:column;gap:6px}
+.prog{height:8px;background:var(--panel);border-radius:4px;overflow:hidden;border:1px solid var(--line)}
+#progBar{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--gold));transition:width .6s}
+.phase{color:var(--muted);font-size:13px}
+.phase b{color:var(--fg)}
+select{font:inherit;color:var(--fg);background:#1f3127;border:1px solid var(--line);border-radius:10px;padding:8px}
+.newseason{display:flex;gap:6px;flex-wrap:wrap}
+.arena.over{display:block}
+.arena.over .fighter,.arena.over .vs{display:none}
+.end{position:relative;padding:20px 12px;z-index:10;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;border-radius:14px;overflow:hidden}
+.end h2{font:800 30px/1 var(--display);margin:0;color:var(--gold)}
+.end .champ{width:min(46vw,170px);aspect-ratio:1;border-radius:14px;border:4px solid var(--gold);box-shadow:0 0 40px #ffd54d66;animation:pop .7s both}
+.end .champ img{width:100%;height:100%;object-fit:cover;border-radius:10px}
+.end .podium{display:flex;gap:10px;color:var(--muted);font-size:13px;flex-wrap:wrap;justify-content:center}
+.conf{position:absolute;top:-10px;width:8px;height:14px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(420px) rotate(720deg);opacity:.2}}
 /* ---- duel ---- */
-.arena{position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;min-height:250px}
+.arena{position:relative;min-height:300px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;min-height:250px}
 .fighter{display:flex;flex-direction:column;gap:8px;align-items:stretch;min-width:0}
 .cover{position:relative;aspect-ratio:1;max-width:100%;border-radius:14px;overflow:hidden;cursor:pointer;background:#000;border:3px solid transparent}
 .cover img{width:100%;height:100%;object-fit:cover;display:block}
@@ -95,12 +111,17 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     </div>
     <a href="./">← Tier list</a>
   </header>
+  <div class="season">
+    <div class="prog"><div id="progBar"></div></div>
+    <div class="phase" id="phase"></div>
+  </div>
 
   <div class="arena" id="arena">
     <div class="fighter" id="fa"></div>
     <div class="vs" id="vs">VS</div>
     <div class="fighter" id="fb"></div>
     <div class="loading" id="loading">Tirage du prochain duel…</div>
+    <div class="end" id="end" hidden></div>
   </div>
 
   <div class="table">
@@ -108,16 +129,22 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     <div id="rows"></div>
   </div>
   <div class="foot">
-    <span>Touche une pochette pour écouter l’extrait (30 s). Nouveau son tous les 2-3 duels. Vert : podium, rouge : zone de relégation.</span>
-    <button id="reset">Nouvelle saison</button>
+    <span>Touche une pochette pour écouter l’extrait (30 s). Vert : podium, rouge : zone de relégation.</span>
+    <span class="newseason"><select id="size" aria-label="Taille de la saison">
+      <option value="12">Saison express · 12 sons</option>
+      <option value="20" selected>Saison normale · 20 sons</option>
+      <option value="32">Grande saison · 32 sons</option>
+    </select><button id="reset">Nouvelle saison</button></span>
   </div>
 </div>
 
 <script src="songs.js"></script>
 <script>
-const KEY = "ligue-sons-v1";
+const KEY = "ligue-sons-v2", SEEN = "ligue-sons-vus";
 const $ = id => document.getElementById(id);
-let S = load() || {league:[], used:[], day:1, last:[]};
+const fresh = size => ({league:[], used:[], day:1, last:[], pairs:{}, size, total:Math.round(size*2.5), over:false});
+let S = load() || fresh(20);
+let charts = [];
 const audio = new Audio();
 let battle = null, busy = false, playing = null, queued = null;
 
@@ -152,46 +179,84 @@ async function findSong([a,t,y]){
   if(!best) return null;
   return {id:String(best.id), title:t, artist:best.artist.name, cover:best.album.cover_big||best.album.cover_medium, preview:best.preview, year:y, elo:1000, w:0, l:0, prev:null};
 }
+/* Sons déjà vus lors des saisons précédentes : on les évite tant qu'il en reste d'autres */
+function seen(){ try{ return JSON.parse(localStorage.getItem(SEEN))||[]; }catch(e){ return []; } }
+function markSeen(k){ try{ const v=seen(); if(!v.includes(k)){ v.push(k); localStorage.setItem(SEEN, JSON.stringify(v.slice(-600))); } }catch(e){} }
+async function loadCharts(){
+  try{
+    const lists = await Promise.all(["playlist/1109890291/tracks?limit=100","playlist/3155776842/tracks?limit=100"].map(p=>jsonp(p).catch(()=>({data:[]}))));
+    const ids = new Set();
+    charts = lists.flatMap(l=>l.data||[]).filter(t=>t.preview && !ids.has(t.id) && ids.add(t.id));
+  }catch(e){ charts = []; }
+}
+function weightedPick(items, w){
+  const tot = items.reduce((x,i)=>x+w(i),0); let r = Math.random()*tot;
+  for(const i of items){ r -= w(i); if(r<=0) return i; } return items[items.length-1];
+}
 async function newcomer(){
-  for(let k=0;k<6;k++){
-    const free = SONGS.map((s,i)=>i).filter(i=>!S.used.includes(i));
+  const vus = seen();
+  for(let k=0;k<8;k++){
+    // 40 % : classements Deezer du moment, 60 % : la liste (les sons récents pèsent plus lourd)
+    if(charts.length && Math.random()<.4){
+      let free = charts.filter(t=>!S.used.includes("c"+t.id) && !vus.includes("c"+t.id));
+      if(!free.length) free = charts.filter(t=>!S.used.includes("c"+t.id));
+      if(free.length){
+        const t = free[Math.floor(Math.random()*free.length)]; S.used.push("c"+t.id); markSeen("c"+t.id);
+        if(S.league.some(x=>x.id===String(t.id))) continue;
+        return {id:String(t.id), title:t.title_short||t.title, artist:t.artist.name, cover:t.album.cover_big||t.album.cover_medium, preview:t.preview, year:null, top:true, elo:1000, w:0, l:0, prev:null};
+      }
+    }
+    let free = SONGS.map((s,i)=>i).filter(i=>!S.used.includes(i) && !vus.includes(i));
+    if(!free.length) free = SONGS.map((s,i)=>i).filter(i=>!S.used.includes(i));
     if(!free.length) return null;
-    const i = free[Math.floor(Math.random()*free.length)];
-    S.used.push(i);
+    const i = weightedPick(free, i=>{ const y=SONGS[i][2]; return y==null||y>=2015 ? 4 : y>=2000 ? 2.5 : 1; });
+    S.used.push(i); markSeen(i);
     try{ const s = await findSong(SONGS[i]); if(s && !S.league.some(x=>x.id===s.id)) return s; }catch(e){}
   }
   return null;
 }
-
 function nextNew(){ const q = queued || newcomer(); queued = newcomer(); return q; }
-/* Tirage : beaucoup de nouveaux au début, puis surtout des revanches entre voisins de classement */
+const pk = (x,y) => [x.id,y.id].sort().join("|");
+const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+
+/* Tirage équitable :
+   - mercato : tant que la ligue n'est pas pleine, chaque duel fait entrer un nouveau son
+     face au membre qui a le moins joué ;
+   - championnat : le son qui a le moins joué affronte un voisin de classement qu'il a peu rencontré ;
+   - jamais un son du duel précédent. */
 async function draw(){
-  const L = S.league;
-  const pNew = L.length < 2 ? 1 : Math.max(.3, .9 - L.length*.035);
+  const L = S.league, rest = L.filter(x=>!S.last.includes(x.id)), pool = rest.length>=2 ? rest : L;
+  const games = x => x.w+x.l;
   let a, b;
-  if(L.length < 2){ a = await nextNew(); b = await nextNew(); a.isNew = b.isNew = true; }
-  else if(Math.random() < pNew){
+  if(L.length < 2){ a = await nextNew(); b = await nextNew(); if(a) a.isNew=true; if(b) b.isNew=true; }
+  else if(L.length < S.size){
     b = await nextNew();
-    if(b){ b.isNew = true; a = L[Math.floor(Math.random()*L.length)]; }
+    if(b){ b.isNew = true; const m = Math.min(...pool.map(games)); a = pick(pool.filter(x=>games(x)===m)); }
   }
   if(!a || !b){
-    const minG = Math.min(...L.map(x=>x.w+x.l));
-    const low = L.filter(x=>x.w+x.l===minG);
-    a = low[Math.floor(Math.random()*low.length)];
-    const others = L.filter(x=>x!==a && !(S.last.includes(x.id) && S.last.includes(a.id)))
-      .sort((p,q)=>Math.abs(p.elo-a.elo)-Math.abs(q.elo-a.elo)).slice(0,4);
-    b = others[Math.floor(Math.random()*others.length)] || L.find(x=>x!==a);
+    const m = Math.min(...pool.map(games));
+    a = pick(pool.filter(x=>games(x)===m));
+    const opp = pool.filter(x=>x!==a).sort((p,q)=>
+      ((S.pairs[pk(a,p)]||0)-(S.pairs[pk(a,q)]||0))*400 + (games(p)-games(q))*60 + Math.abs(p.elo-a.elo)-Math.abs(q.elo-a.elo));
+    b = pick(opp.slice(0,3));
   }
   if(Math.random()<.5) [a,b]=[b,a];
-  // précharge les pochettes
   [a,b].forEach(s=>{ const i=new Image(); i.src=s.cover; });
   return {a,b};
+}
+function updateSeason(){
+  const done = S.day-1;
+  $("progBar").style.width = Math.min(100, done/S.total*100)+"%";
+  $("phase").innerHTML = S.over ? "<b>Saison terminée</b>"
+    : S.league.length < S.size ? `Journée <b>${S.day}</b> / ${S.total} · Mercato : <b>${S.league.length}</b> / ${S.size} sons arrivés`
+    : `Journée <b>${S.day}</b> / ${S.total} · Championnat, plus que <b>${S.total-done}</b> duels`;
+  $("day").textContent = S.over ? "Le champion est connu" : `${S.league.length} sons en ligue`;
 }
 
 function fighterHTML(s, side){
   const rank = S.league.indexOf(s);
   return `<div class="cover" data-side="${side}"><img src="${s.cover}" alt="">${s.year?`<span class="yr">${s.year}</span>`:""}${s.isNew?'<span class="new">NOUVEAU</span>':""}<div class="play">▶</div><div class="bar"></div></div>
-  <div class="name"><b></b><span></span><i>${s.isNew?"Entre en ligue":`${rank+1}ᵉ · ${s.elo} pts`}</i></div>
+  <div class="name"><b></b><span></span><i>${s.isNew?(s.top?"Nouveau · Top du moment":"Entre en ligue"):`${rank+1}ᵉ · ${s.elo} pts`}</i></div>
   <button class="win" data-side="${side}">Il gagne</button>`;
 }
 function showBattle(){
@@ -203,7 +268,7 @@ function showBattle(){
   }
   $("vs").classList.remove("enter"); void $("vs").offsetWidth; $("vs").classList.add("enter");
   $("loading").hidden = true;
-  $("day").textContent = `Journée ${S.day} · ${S.league.length} sons en ligue`;
+  updateSeason();
   document.querySelectorAll(".cover").forEach(c=>c.onclick=()=>togglePlay(c.dataset.side));
   document.querySelectorAll(".win").forEach(c=>c.onclick=()=>decide(c.dataset.side));
   highlight();
@@ -239,6 +304,7 @@ async function decide(side){
   const d = Math.max(1, Math.round(k*(1-ea)));
   W.elo += d; Lo.elo -= d; W.w++; Lo.l++;
   S.last = [W.id, Lo.id]; S.day++;
+  S.pairs[pk(W,Lo)] = (S.pairs[pk(W,Lo)]||0) + 1;
   const wEl = $(side==="a"?"fa":"fb"), lEl = $(side==="a"?"fb":"fa");
   wEl.classList.add("winner"); lEl.classList.add("loser");
   floatDelta(wEl, "+"+d, "var(--accent)"); floatDelta(lEl, "−"+d, "var(--red)");
@@ -246,6 +312,7 @@ async function decide(side){
   await new Promise(r=>setTimeout(r,750));
   renderTable(true);
   await new Promise(r=>setTimeout(r,500));
+  if(S.day-1 >= S.total){ S.over = true; save(); battle = null; showEnd(); busy = false; return; }
   $("loading").hidden = false;
   battle = await draw();
   showBattle(); busy = false;
@@ -291,17 +358,44 @@ function highlight(){
   document.querySelectorAll(".row").forEach(r=>r.classList.toggle("hot", ids.includes(r.dataset.id)));
 }
 
+function showEnd(){
+  updateSeason(); highlight();
+  const [c, s2, s3] = S.league, n = S.league.length;
+  const e = $("end"); e.hidden = false; $("arena").classList.add("over");
+  e.innerHTML = `<h2>Champion</h2><div class="champ"><img src="${c.cover}" alt=""></div>
+    <div><b style="font:800 20px var(--display)"></b><div class="who" style="color:var(--muted)"></div></div>
+    <div class="podium"></div><button class="win" id="again">Nouvelle saison</button>`;
+  e.querySelector("b").textContent = c.title; e.querySelector(".who").textContent = `${c.artist} · ${c.w} V / ${c.l} D · ${c.elo} pts`;
+  e.querySelector(".podium").textContent = [s2&&`2ᵉ ${s2.title}`, s3&&`3ᵉ ${s3.title}`, n>=8&&`Relégué : ${S.league[n-1].title}`].filter(Boolean).join("  ·  ");
+  e.querySelector("#again").onclick = newSeason;
+  const colors = ["#c8ff4d","#ffd54d","#ff5c5c","#5cb8ff","#fff"];
+  for(let i=0;i<60;i++){
+    const f = document.createElement("span"); f.className="conf";
+    f.style.left = Math.random()*100+"%"; f.style.background = colors[i%5];
+    f.style.animationDuration = (1.5+Math.random()*2)+"s"; f.style.animationDelay = Math.random()*.8+"s";
+    e.appendChild(f);
+  }
+  $("fa").innerHTML = $("fb").innerHTML = ""; $("vs").textContent = "";
+}
+function newSeason(){
+  audio.pause(); playing = null; queued = null;
+  S = fresh(+$("size").value); save();
+  $("end").hidden = true; $("arena").classList.remove("over"); $("vs").textContent = "VS";
+  renderTable(false); start();
+}
 let armed = false;
 $("reset").onclick = ()=>{
-  if(!armed){ armed=true; $("reset").textContent="Sûr ? Retouche pour tout effacer"; setTimeout(()=>{armed=false;$("reset").textContent="Nouvelle saison";},3000); return; }
-  armed=false; $("reset").textContent="Nouvelle saison";
-  audio.pause(); S={league:[],used:[],day:1,last:[]}; save(); renderTable(false); start();
+  if(!armed && S.day>1 && !S.over){ armed=true; $("reset").textContent="Sûr ? Retouche pour tout effacer"; setTimeout(()=>{armed=false;$("reset").textContent="Nouvelle saison";},3000); return; }
+  armed=false; $("reset").textContent="Nouvelle saison"; newSeason();
 };
 
 async function start(){
-  $("loading").hidden=false;
+  $("loading").hidden=false; updateSeason();
+  if(!charts.length) await loadCharts();
+  if(S.over){ $("loading").hidden=true; return showEnd(); }
   queued = null; battle = await draw(); showBattle();
 }
+$("size").value = String(S.size);
 renderTable(false); start();
 </script>
 </body>
