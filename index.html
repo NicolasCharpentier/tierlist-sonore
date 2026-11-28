@@ -131,7 +131,7 @@ kbd{font:600 11px var(--body);background:#2c2838;border-radius:4px;padding:1px 5
 
 <script>
 const TIERS = [["S","--s"],["A","--a"],["B","--b"],["C","--c"],["D","--d"],["F","--f"]];
-const KEY = "tierlist-sonore-v2";
+const KEY = "tierlist-sonore-v3";
 let state = load() || {labels:TIERS.map(t=>t[0]), zones:Object.fromEntries([...TIERS.map((_,i)=>["t"+i,[]]),["pool",[]]]), tracks:{}};
 const audio = new Audio(); audio.preload = "none";
 let current = null, chain = false;
