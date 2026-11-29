@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tier list des cuissons</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout : rangs façon planche de boucher, bac de tranches en bas */
+:root{
+  --bg:#1a1412; --panel:#241c19; --line:#3a2d28; --fg:#f4ebe6; --muted:#b09f97; --accent:#ff7a45;
+  --s:#ff6b6b; --a:#ffa94d; --b:#ffd43b; --c:#8ce99a; --d:#74c0fc; --f:#b197fc;
+  --display:"Bricolage Grotesque","Inter",system-ui,sans-serif; --body:"Inter",system-ui,-apple-system,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 var(--body);padding:20px max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
+.wrap{max-width:1000px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header{display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap}
+h1{font:800 clamp(28px,6vw,42px)/1 var(--display);margin:0;letter-spacing:-.02em}
+h1 span{color:var(--accent)}
+.sub{color:var(--muted);margin:6px 0 0}
+a{color:var(--accent);font-weight:600}
+button{font:inherit;color:var(--fg);background:#2f2521;border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:600}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tiers{display:flex;flex-direction:column;gap:4px}
+.tier{display:grid;grid-template-columns:72px 1fr;min-height:104px;background:var(--panel);border-radius:10px;overflow:hidden}
+.label{display:flex;align-items:center;justify-content:center;font:800 26px var(--display);color:#15121c;outline:none;text-align:center;padding:4px;word-break:break-word}
+.zone{display:flex;flex-wrap:wrap;gap:6px;padding:6px;align-content:flex-start;min-width:0}
+.pool{background:var(--panel);border:1px dashed var(--line);border-radius:12px;min-height:120px}
+.zone.over{background:#33261f}
+.card{width:92px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px;border-radius:10px;background:#2f2521;cursor:grab;touch-action:none;user-select:none;flex:none}
+.card b{font:700 12px/1.1 var(--display);text-align:center}
+.card i{font-style:normal;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+.card.placeholder{opacity:.25}
+.card.ghost{position:fixed;z-index:50;pointer-events:none;transform:rotate(-4deg) scale(1.08);box-shadow:0 10px 30px #000a}
+.card.sel{box-shadow:0 0 0 2px var(--accent)}
+/* une tranche de viande vue en coupe : croûte, bande cuite, cœur */
+.slice{width:72px;height:48px;border-radius:40% 46% 42% 48%/50% 44% 56% 50%;padding:4px;background:var(--crust)}
+.slice div{width:100%;height:100%;border-radius:inherit;background:radial-gradient(ellipse at 50% 50%,var(--core) 0 var(--size),var(--band) calc(var(--size) + 18%));position:relative}
+.slice div::after{content:"";position:absolute;inset:12% 18% auto auto;width:22%;height:10%;border-radius:50%;background:#fff3;transform:rotate(-12deg)}
+.slot{width:4px;height:84px;border-radius:2px;background:var(--accent);flex:none}
+.detail{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center}
+.detail p{margin:0;color:var(--muted)} .detail b{color:var(--fg)}
+.hint{color:var(--muted);font-size:12px}
+@media (max-width:520px){.tier{grid-template-columns:52px 1fr}.label{font-size:20px}.card{width:76px}.slice{width:60px;height:40px}}
+@media (prefers-reduced-motion:reduce){.card.ghost{transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Tier list des <span>cuissons</span></h1>
+      <p class="sub">Glisse chaque tranche dans un rang. Touche-la pour lire sa fiche.</p>
+    </div>
+    <a href="./">← Tier list sonore</a>
+  </header>
+  <div class="detail" id="detail"><p>Touche une tranche pour voir sa température à cœur et ce qu’elle vaut.</p></div>
+  <div class="tiers" id="tiers"></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <h2 style="font:800 18px var(--display);margin:0">À classer</h2>
+    <button id="reset">Tout remettre au bac</button>
+  </div>
+  <div class="zone pool" id="pool" data-zone="pool"></div>
+  <p class="hint">Températures à cœur indicatives pour le bœuf, sauf mention contraire. Le porc et la volaille se mangent cuits à cœur.</p>
+</div>
+<script>
+// [id, nom, température, croûte, bande, cœur, taille du cœur, fiche]
+const ITEMS = [
+  ["tartare","Tartare","cru","#a8323e","#b8333f","#c43a45","40%","Pas de cuisson du tout. Câpres, échalote, jaune d’œuf, et on assume."],
+  ["carpaccio","Carpaccio","cru","#c94a55","#c94a55","#d9535c","40%","Tranché fin comme du papier, huile d’olive et parmesan. Cru mais chic."],
+  ["bleu","Bleu","45–50 °C","#4a2a1c","#b0323c","#a3243a","58%","Saisi 1 minute de chaque côté. Froid au centre, presque cru, pour les puristes."],
+  ["saignant","Saignant","50–55 °C","#4f2d1d","#a85a55","#c2343f","46%","Rouge vif au cœur, bien juteux. Le choix des chefs pour une belle pièce."],
+  ["apoint","À point","57–60 °C","#553220","#9a6a5e","#d0626a","34%","Rosé au centre, encore tendre. Le compromis qui met tout le monde d’accord."],
+  ["rose","Rosé (agneau, canard)","58–62 °C","#5a3422","#a27466","#d98080","30%","Magret ou gigot rosé : la cuisson qui va à ces viandes-là."],
+  ["cuit","Cuit","63–65 °C","#5c3523","#93705f","#b88675","18%","À peine une trace de rose. La viande commence à se resserrer."],
+  ["biencuit","Bien cuit","70 °C et +","#4b2c1d","#87695a","#87695a","0%","Gris du bord au centre. Plus de jus, mais zéro risque."],
+  ["semelle","Semelle","75 °C et +","#2f1c13","#6e5b51","#6e5b51","0%","Sec, élastique, résiste au couteau. On mâche longtemps."],
+  ["carbo","Carbonisé","barbecue","#120b08","#3d2a22","#4f3a30","0%","Le barbecue oublié pendant le match. Noir dehors, triste dedans."],
+  ["sousvide","Sous vide","54 °C pendant 2 h","#5a3a2a","#c24a52","#c24a52","60%","Rouge uniforme d’un bord à l’autre, puis saisi à la poêle. Précis, presque de la triche."],
+  ["confit","Confit / mijoté 7 h","90 °C longtemps","#3d2316","#7a4f3c","#8a5c47","0%","Paleron, joue, bourguignon : bien cuit, mais fondant. Seule exception au bien cuit."],
+  ["pierrade","Pierrade","au choix","#5c3826","#a0605a","#b9525a","36%","Chacun cuit sa lamelle comme il veut. Démocratie totale, cuisson anarchique."],
+  ["retour","Renvoyé en cuisine","« pas assez cuit »","#4f2d1d","#a85a55","#c2343f","46%","Saignant demandé, saignant servi, et pourtant renvoyé. Le serveur soupire."]
+];
+const TIERS = [["S","--s"],["A","--a"],["B","--b"],["C","--c"],["D","--d"],["F","--f"]];
+const KEY = "tierlist-cuissons-v1";
+const fresh = () => ({labels:TIERS.map(t=>t[0]), zones:Object.fromEntries([...TIERS.map((_,i)=>["t"+i,[]]),["pool",ITEMS.map(x=>x[0])]])});
+let state; try{ state = JSON.parse(localStorage.getItem(KEY)); }catch(e){}
+if(!state || !state.zones) state = fresh();
+const byId = Object.fromEntries(ITEMS.map(x=>[x[0],x]));
+// ajoute les nouvelles tranches au bac si la liste a grandi
+const placed = new Set(Object.values(state.zones).flat());
+ITEMS.forEach(x=>{ if(!placed.has(x[0])) state.zones.pool.push(x[0]); });
+const $ = id => document.getElementById(id);
+const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} };
+let selected = null;
+
+function card(id){
+  const [ , name, temp, crust, band, core, size] = byId[id];
+  const el = document.createElement("div"); el.className = "card"+(id===selected?" sel":""); el.dataset.id = id; el.tabIndex = 0;
+  el.innerHTML = `<div class="slice" style="--crust:${crust};--band:${band};--core:${core};--size:${size}"><div></div></div><b></b><i></i>`;
+  el.querySelector("b").textContent = name; el.querySelector("i").textContent = temp;
+  el.addEventListener("pointerdown", startDrag);
+  el.addEventListener("keydown", e=>{ if(e.key==="Enter") show(id); });
+  return el;
+}
+function render(){
+  const t = $("tiers"); t.innerHTML = "";
+  TIERS.forEach(([,c],i)=>{
+    const row = document.createElement("div"); row.className="tier";
+    const lab = document.createElement("div"); lab.className="label"; lab.contentEditable="true"; lab.spellcheck=false;
+    lab.style.background = `var(${c})`; lab.textContent = state.labels[i];
+    lab.oninput = ()=>{ state.labels[i]=lab.textContent; save(); };
+    const z = document.createElement("div"); z.className="zone"; z.dataset.zone="t"+i;
+    state.zones["t"+i].forEach(id=>byId[id]&&z.appendChild(card(id)));
+    row.append(lab,z); t.appendChild(row);
+  });
+  const p = $("pool"); p.innerHTML = "";
+  state.zones.pool.forEach(id=>byId[id]&&p.appendChild(card(id)));
+  if(!state.zones.pool.length) p.innerHTML = '<p class="hint" style="margin:auto;padding:24px">Tout est classé. Bon appétit.</p>';
+}
+function show(id){
+  selected = id; const x = byId[id];
+  $("detail").innerHTML = `<div>${card(id).querySelector(".slice").outerHTML}</div><p><b></b> · <span></span><br></p>`;
+  $("detail").querySelector("b").textContent = x[1]; $("detail").querySelector("span").textContent = x[2];
+  $("detail").querySelector("p").append(x[7]);
+  document.querySelectorAll(".card").forEach(c=>c.classList.toggle("sel", c.dataset.id===id));
+}
+
+/* glisser-déposer : la carte tenue ne bouge pas dans le DOM (sinon iOS perd le « relâché ») */
+let drag = null; const slot = document.createElement("div"); slot.className="slot";
+function startDrag(e){ if(e.button>0||drag) return; drag = {el:e.currentTarget, id:e.currentTarget.dataset.id, x:e.clientX, y:e.clientY, moved:false}; }
+function moveDrag(e){
+  if(!drag) return;
+  if(!drag.moved){
+    if(Math.hypot(e.clientX-drag.x, e.clientY-drag.y) < 8) return;
+    drag.moved = true; const r = drag.el.getBoundingClientRect();
+    drag.dx = drag.x-r.left; drag.dy = drag.y-r.top;
+    drag.ghost = drag.el.cloneNode(true); drag.ghost.classList.add("ghost"); drag.ghost.style.width = r.width+"px";
+    document.body.appendChild(drag.ghost); drag.el.classList.add("placeholder");
+  }
+  e.preventDefault();
+  drag.ghost.style.left = (e.clientX-drag.dx)+"px"; drag.ghost.style.top = (e.clientY-drag.dy)+"px";
+  const u = document.elementFromPoint(e.clientX, e.clientY), zone = u && u.closest(".zone");
+  document.querySelectorAll(".zone.over").forEach(z=>z!==zone&&z.classList.remove("over"));
+  drag.zone = zone; if(!zone){ slot.remove(); return; }
+  zone.classList.add("over");
+  drag.before = [...zone.querySelectorAll(".card")].find(c=>{ const r=c.getBoundingClientRect(); return e.clientY<r.top || (e.clientY<r.bottom && e.clientX<r.left+r.width/2); }) || null;
+  zone.insertBefore(slot, drag.before);
+  if(e.clientY < 70) scrollBy(0,-12); else if(e.clientY > innerHeight-70) scrollBy(0,12);
+}
+function endDrag(e){
+  if(!drag) return; const d = drag; drag = null;
+  document.querySelectorAll(".card.ghost").forEach(g=>g.remove()); slot.remove();
+  document.querySelectorAll(".zone.over").forEach(z=>z.classList.remove("over"));
+  d.el.classList.remove("placeholder");
+  if(!d.moved){ if(e.type==="pointerup") show(d.id); return; }
+  if(e.type==="pointercancel" || !d.zone) return;
+  for(const z in state.zones) state.zones[z] = state.zones[z].filter(x=>x!==d.id);
+  const list = state.zones[d.zone.dataset.zone], bi = d.before ? list.indexOf(d.before.dataset.id) : -1;
+  if(bi>-1) list.splice(bi,0,d.id); else list.push(d.id);
+  save(); render();
+}
+window.addEventListener("pointermove", moveDrag, {passive:false});
+window.addEventListener("pointerup", endDrag);
+window.addEventListener("pointercancel", endDrag);
+$("reset").onclick = ()=>{ const keep = state.labels; state = fresh(); state.labels = keep; save(); render(); };
+render();
+</script>
+</body>
+</html>
